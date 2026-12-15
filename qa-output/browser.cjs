@@ -148,6 +148,7 @@ async function run() {
         await page.keyboard.press('Enter');
         assert.equal(await page.locator(':focus').getAttribute('id'),'content');
         await page.getByRole('link',{name:'Sources',exact:true}).click();
+        await page.getByRole('heading',{name:'Sources & methodology',exact:true}).waitFor();
         assert.ok(await page.locator('.bibliography a[href^="https://"]').count() >= 20);
         await layout(page);
       }
