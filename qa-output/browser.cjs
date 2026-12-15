@@ -74,6 +74,7 @@ async function run() {
       if (width === 1440 || width === 390) {
         await page.locator('.case-card img').evaluateAll(images => images.forEach(image => {image.loading = 'eager';}));
         await page.waitForFunction(() => Array.from(document.querySelectorAll('.case-card img')).every(image => image.complete && image.naturalWidth > 0));
+        await page.evaluate(() => {const a = document.activeElement; (a?.shadowRoot?.activeElement ?? a)?.blur();});
         await page.screenshot({path:width === 1440 ? 'qa-output/desktop.jpg' : 'qa-output/mobile.jpg',type:'jpeg',quality:81,animations:'disabled'});
       }
       for (const [slug,answer] of cases) {
