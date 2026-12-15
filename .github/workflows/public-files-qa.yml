@@ -15,8 +15,20 @@ jobs:
           curl -fLsS --retry 2 -A 'PublicFiles/1.0 (github.com/olgaiv39/advent-of-slop-15-public-detective)' 'https://upload.wikimedia.org/wikipedia/commons/a/ae/K%C3%B6nigsh%C3%BCtte_Lithographie.jpg' -o public/images/knippel.jpg
           curl -fLsS --retry 2 -A 'PublicFiles/1.0 (github.com/olgaiv39/advent-of-slop-15-public-detective)' 'https://upload.wikimedia.org/wikipedia/commons/c/c1/Johannes_Vermeer_-_Girl_Reading_a_Letter_at_an_Open_Window_-_WGA24614.jpg' -o public/images/vermeer-before.jpg
           curl -fLsS --retry 2 -A 'PublicFiles/1.0 (github.com/olgaiv39/advent-of-slop-15-public-detective)' 'https://upload.wikimedia.org/wikipedia/commons/4/49/Vermeer_-_Girl_reading_a_letter_at_a_window%2C_Dresden%2C_2021_Cupid_restoration.jpg' -o /tmp/vermeer-after.jpg
-          convert /tmp/vermeer-after.jpg -strip -resize 800x -quality 83 public/images/vermeer-after.jpg
-          for image in public/images/*.jpg; do identify "$image"; done
+          curl -fLsS --retry 2 -A 'PublicFiles/1.0 (github.com/olgaiv39/advent-of-slop-15-public-detective)' 'https://upload.wikimedia.org/wikipedia/commons/8/85/The_London_Underground_As_Air_Raid_Shelter%2C_London%2C_England%2C_1940_D1675.jpg' -o public/images/aldwych-1940.jpg
+          curl -fLsS --retry 2 -A 'PublicFiles/1.0 (github.com/olgaiv39/advent-of-slop-15-public-detective)' 'https://upload.wikimedia.org/wikipedia/commons/c/cf/Pa%C5%82ac_Lubomirskich_w_Warszawie.jpg' -o /tmp/palace-present.jpg
+          python3 -m pip install --target /tmp/public-files-pillow pillow
+          PYTHONPATH=/tmp/public-files-pillow python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          for name, width in [('vermeer-after', 900), ('palace-present', 1100)]:
+              image = Image.open(f'/tmp/{name}.jpg').convert('RGB')
+              image.thumbnail((width, 1300))
+              image.save(f'public/images/{name}.jpg', quality=84, optimize=True)
+          for asset in Path('public/images').glob('*.jpg'):
+              with Image.open(asset) as image:
+                  print(asset, image.size)
+          PY
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add public/images
