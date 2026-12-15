@@ -1,0 +1,32 @@
+name: Audit research source links
+on:
+  push:
+    branches: [public-files-data]
+    paths: [.github/workflows/public-files-links.yml]
+permissions:
+  contents: read
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check direct bibliography URLs
+        run: |
+          python3 - <<'PY'
+          from concurrent.futures import ThreadPoolExecutor
+          from urllib.request import Request, urlopen
+          from urllib.error import HTTPError, URLError
+          urls = ["https://muzeumslaskie.pl/10185-2/","https://www.gov.pl/web/kultura/odzyskane-straty-wojenne--grafika-dama-z-wachlarzem-oraz-litografia-krolewska-huta--wracaja-do-macierzystych-zbiorow","https://wilanow-palac.pl/aktualnosc/odzyskane-straty-wojenne-grafika-dama-z-wachlarzem-oraz-litografia-krolewska-huta-wracaja-do-macierzystych-zbiorow","https://commons.wikimedia.org/wiki/File:K%C3%B6nigsh%C3%BCtte_Lithographie.jpg","https://dzieje.pl/wiadomosci/historia-jednej-fotografii-z-bazy-zdjec-pap-jak-przesunieto-palac-lubomirskich-w","https://www.szukajwarchiwach.gov.pl/jednostka/-/jednostka/5914686","https://www.nac.gov.pl/wp-content/uploads/2015/05/NAC-Rutowska_.pdf#page=164","https://mapa.um.warszawa.pl/","https://commons.wikimedia.org/wiki/File:Pa%C5%82ac_Lubomirskich_w_Warszawie.jpg","https://cyfrowemazowsze.pl/dlibra/publication/118774/edition/108905","https://doi.org/10.1126/science.adm9247","https://discovery.ucl.ac.uk/id/eprint/10196971/","https://www.usgs.gov/publications/a-rockslide-generated-tsunami-a-greenland-fjord-rang-earth-9-days","https://doi.org/10.5281/zenodo.13221192","https://github.com/RObelgium/VLPGreenland","https://service.iris.edu/fdsnws/dataselect/1/query?net=II&sta=BFO&loc=10&cha=LHZ&starttime=2023-09-16T13:00:00&endtime=2023-09-16T14:00:00","https://github.com/ROBelgium/VLPGreenland/blob/main/fig5/A/92s_RT_Final_Sept16.txt","https://service.iris.edu/fdsnws/dataselect/1/","https://vermeer.skd.museum/en/","https://skd-online-collection.skd.museum/Details/Index/415429","https://www.codart.nl/guide/agenda/vermeer-2/","https://commons.wikimedia.org/wiki/File:Johannes_Vermeer_-_Girl_Reading_a_Letter_at_an_Open_Window_-_WGA24614.jpg","https://commons.wikimedia.org/wiki/File:Vermeer_-_Girl_reading_a_letter_at_a_window,_Dresden,_2021_Cupid_restoration.jpg","https://tfl.gov.uk/cdn/static/cms/documents/research-guide-no-37-aldwych-station.pdf","https://historicengland.org.uk/listing/the-list/list-entry/1401034","https://www.bmitpglobalnetwork.org/wp-content/uploads/2023/09/ITP-Newsletter-Issue-5.pdf#page=31","https://commonslibrary.parliament.uk/research-briefings/sn02075/","https://publications.parliament.uk/pa/cm199900/cmselect/cmcumeds/371/0060806.htm","https://commons.wikimedia.org/wiki/File:The_London_Underground_As_Air_Raid_Shelter,_London,_England,_1940_D1675.jpg"]
+          def check(url):
+              try:
+                  request = Request(url, headers={'User-Agent':'Mozilla/5.0', 'Range':'bytes=0-4095'})
+                  with urlopen(request, timeout=15) as result:
+                      return result.status, url
+              except HTTPError as error:
+                  return error.code, url
+              except (OSError, URLError) as error:
+                  return str(error), url
+          with ThreadPoolExecutor(max_workers=8) as pool:
+              for status, url in pool.map(check, urls):
+                  print(status, url)
+          PY
