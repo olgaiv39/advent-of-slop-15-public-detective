@@ -1,36 +1,53 @@
-name: Retrieve credited reproductions
+name: Verify The Public Files
 on:
   push:
     branches: [public-files-qa]
-    paths: [.github/workflows/public-files-qa.yml]
+    paths: [src/**, index.html, .github/workflows/public-files-qa.yml, qa-output/browser.cjs]
+
 permissions:
   contents: write
+
 jobs:
-  assets:
+  browser:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - run: |
-          mkdir -p public/images
-          curl -fLsS --retry 2 -A 'PublicFiles/1.0 (github.com/olgaiv39/advent-of-slop-15-public-detective)' 'https://upload.wikimedia.org/wikipedia/commons/a/ae/K%C3%B6nigsh%C3%BCtte_Lithographie.jpg' -o public/images/knippel.jpg
-          curl -fLsS --retry 2 -A 'PublicFiles/1.0 (github.com/olgaiv39/advent-of-slop-15-public-detective)' 'https://upload.wikimedia.org/wikipedia/commons/c/c1/Johannes_Vermeer_-_Girl_Reading_a_Letter_at_an_Open_Window_-_WGA24614.jpg' -o public/images/vermeer-before.jpg
-          curl -fLsS --retry 2 -A 'PublicFiles/1.0 (github.com/olgaiv39/advent-of-slop-15-public-detective)' 'https://upload.wikimedia.org/wikipedia/commons/4/49/Vermeer_-_Girl_reading_a_letter_at_a_window%2C_Dresden%2C_2021_Cupid_restoration.jpg' -o /tmp/vermeer-after.jpg
-          curl -fLsS --retry 2 -A 'PublicFiles/1.0 (github.com/olgaiv39/advent-of-slop-15-public-detective)' 'https://upload.wikimedia.org/wikipedia/commons/8/85/The_London_Underground_As_Air_Raid_Shelter%2C_London%2C_England%2C_1940_D1675.jpg' -o public/images/aldwych-1940.jpg
-          curl -fLsS --retry 2 -A 'PublicFiles/1.0 (github.com/olgaiv39/advent-of-slop-15-public-detective)' 'https://upload.wikimedia.org/wikipedia/commons/c/cf/Pa%C5%82ac_Lubomirskich_w_Warszawie.jpg' -o /tmp/palace-present.jpg
-          python3 -m pip install --target /tmp/public-files-pillow pillow
-          PYTHONPATH=/tmp/public-files-pillow python3 - <<'PY'
-          from PIL import Image
-          from pathlib import Path
-          for name, width in [('vermeer-after', 900), ('palace-present', 1100)]:
-              image = Image.open(f'/tmp/{name}.jpg').convert('RGB')
-              image.thumbnail((width, 1300))
-              image.save(f'public/images/{name}.jpg', quality=84, optimize=True)
-          for asset in Path('public/images').glob('*.jpg'):
-              with Image.open(asset) as image:
-                  print(asset, image.size)
-          PY
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env:
+          VITE_SITE_URL: https://olgaiv39.github.io/advent-of-slop-15-public-detective
+      - name: Install browser test dependencies in a temporary directory
+        run: |
+          npm install --prefix "$RUNNER_TEMP/public-files-browser" playwright
+          echo "NODE_PATH=$RUNNER_TEMP/public-files-browser/node_modules" >> "$GITHUB_ENV"
+          if command -v google-chrome >/dev/null; then
+            echo "CHROME_BIN=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          else
+            "$RUNNER_TEMP/public-files-browser/node_modules/.bin/playwright" install --with-deps chromium
+          fi
+      - name: Run Chromium against the built repository subpath
+        run: |
+          mkdir -p "$RUNNER_TEMP/public-files-site/advent-of-slop-15-public-detective"
+          cp -a dist/. "$RUNNER_TEMP/public-files-site/advent-of-slop-15-public-detective/"
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory "$RUNNER_TEMP/public-files-site" &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for i in {1..20}; do
+            if curl -fsS http://127.0.0.1:4173/advent-of-slop-15-public-detective/ >/dev/null; then break; fi
+            sleep 1
+          done
+          timeout 150s node qa-output/browser.cjs
+      - name: Stage browser screenshots
+        run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add public/images
-          git commit -m 'Stage public-domain artwork reproductions for verification'
+          git add public/preview.png qa-output/desktop.jpg qa-output/mobile.jpg
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'Capture verified desktop, mobile and social previews'
           git push origin HEAD:public-files-qa

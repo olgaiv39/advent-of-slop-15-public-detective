@@ -1,0 +1,39 @@
+name: Verify live Public Files
+on:
+  push:
+    branches: [public-files-qa]
+    paths: [.github/workflows/public-files-live.yml]
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      LIVE_URL: https://olgaiv39.github.io/advent-of-slop-15-public-detective/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Wait for the production bundle and verify the share preview
+        run: |
+          echo 'Expected production release: 5704c0942e12a3e1d1950da5e79dba4d92b8321a'
+          for attempt in {1..18}; do
+            if curl -fsSL --max-time 10 "$LIVE_URL?revision=5704c0942e12a3e1d1950da5e79dba4d92b8321a-$attempt" -o /tmp/public-files-live.html && grep -Fq 'assets/index-DxIJmiXe.js' /tmp/public-files-live.html; then
+              echo 'Production is serving the expected compiled entry.'
+              break
+            fi
+            sleep 7
+          done
+          grep -F 'assets/index-DxIJmiXe.js' /tmp/public-files-live.html
+          grep -F '<advent-badge day="15" name="Public detective"></advent-badge>' /tmp/public-files-live.html
+          curl -fsSL --max-time 15 "${LIVE_URL}preview.png?revision=5704c0942e12a3e1d1950da5e79dba4d92b8321a" -o /tmp/public-files-live-preview.png
+          echo 'e4f44013e6bf846a82cb43ebfa24179bc5ffc163bca5b8aeea505fdb87a66f9c  /tmp/public-files-live-preview.png' | sha256sum -c
+      - name: Open a public case in Chromium and submit a verdict
+        run: |
+          npm install --prefix "$RUNNER_TEMP/public-files-live-browser" playwright
+          export NODE_PATH="$RUNNER_TEMP/public-files-live-browser/node_modules"
+          if command -v google-chrome >/dev/null; then
+            export CHROME_BIN="$(command -v google-chrome)"
+          else
+            "$RUNNER_TEMP/public-files-live-browser/node_modules/.bin/playwright" install --with-deps chromium
+          fi
+          timeout 50s node qa-output/browser.cjs
