@@ -141,9 +141,9 @@ async function run() {
       await page.getByRole('heading',{name:'The Public Files.'}).waitFor();
       assert.match(await page.locator('.archive-status').innerText(),/0 \/ 5/);
       if (width === 1440) {
-        await page.reload();
+        await page.goto(base + '?keyboard=skip#/');
         await page.keyboard.press('Tab');
-        assert.equal(await page.locator(':focus').innerText(),'Skip to content');
+        assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()),'Skip to content');
         await page.keyboard.press('Enter');
         assert.equal(await page.locator(':focus').getAttribute('id'),'content');
         await page.getByRole('link',{name:'Sources',exact:true}).click();

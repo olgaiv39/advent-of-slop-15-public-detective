@@ -52,7 +52,6 @@ function cover(file: CaseFile, eager = false) {
 
 function chrome(page: string) {
   return `
-    <a class="skip" href="#content">Skip to content</a>
     <header class="mastbar wrap">
       <a class="brand" href="#/" aria-label="The Public Files home"><span class="brand-mark" aria-hidden="true"></span>THE PUBLIC FILES</a>
       <nav aria-label="Archive"><a href="#/" ${page === 'home' ? 'aria-current="page"' : ''}>Case index</a><a href="#/sources" ${page === 'sources' ? 'aria-current="page"' : ''}>Sources</a></nav>
@@ -255,10 +254,6 @@ function render(focus = false) {
     root.innerHTML = home();
   }
   document.title = file ? file.title + ' — The Public Files' : 'The Public Files — An archive of real mysteries';
-  root.querySelector('.skip')?.addEventListener('click', event => {
-    event.preventDefault();
-    root.querySelector<HTMLElement>('#content')?.focus();
-  });
   const dialog = root.querySelector<HTMLDialogElement>('#reset-dialog');
   root.querySelector('[data-reset]')?.addEventListener('click', () => dialog?.showModal());
   dialog?.addEventListener('close', () => {
@@ -274,5 +269,9 @@ function render(focus = false) {
   }
 }
 
+document.querySelector('.skip')?.addEventListener('click', event => {
+  event.preventDefault();
+  root.querySelector<HTMLElement>('#content')?.focus();
+});
 window.addEventListener('hashchange', () => render(true));
 render();
