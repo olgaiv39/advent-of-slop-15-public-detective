@@ -1,0 +1,44 @@
+name: Retrieve published-network station excerpt
+on:
+  push:
+    branches: [public-files-data]
+    paths: [.github/workflows/public-files-data.yml]
+permissions:
+  contents: write
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: |
+          base='https://service.iris.edu/fdsnws/dataselect/1/query?net=II&sta=BFO&loc=10&cha=LHZ&starttime=2023-09-16T13:00:00&endtime=2023-09-16T14:00:00'
+          curl -fLsS --max-time 45 --retry 1 "$base" -o /tmp/bfo.mseed
+          test -s /tmp/bfo.mseed
+          python3 -m pip install --target /tmp/public-files-obspy obspy
+          mkdir -p qa-output
+          PYTHONPATH=/tmp/public-files-obspy python3 - <<'PY'
+          from obspy import read, UTCDateTime
+          import json, numpy as np
+          from pathlib import Path
+          traces = read('/tmp/bfo.mseed')
+          traces.merge(method=0)
+          assert len(traces) == 1
+          trace = traces[0]
+          assert trace.id == 'II.BFO.10.LHZ'
+          assert not np.ma.isMaskedArray(trace.data)
+          assert trace.stats.sampling_rate == 1
+          trace.detrend('linear').taper(max_percentage=0.05)
+          trace.filter('bandpass', freqmin=.010, freqmax=.012, corners=4, zerophase=True)
+          clip = trace.copy().trim(UTCDateTime('2023-09-16T13:20:00'), UTCDateTime('2023-09-16T13:30:00'))
+          assert len(clip) == 601
+          peak = float(np.max(np.abs(clip.data)))
+          assert 0 < peak
+          output = {'id': clip.id, 'startUtc': str(clip.stats.starttime), 'intervalSeconds': 2, 'series': [round(float(v) / peak, 5) for v in clip.data[::2]]}
+          Path('qa-output/bfo.json').write_text(json.dumps(output, indent=2) + '\n')
+          print('Recorded station excerpt:', clip, 'peak filtered counts:', peak)
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add qa-output/bfo.json
+          git commit -m 'Stage filtered II.BFO station data'
+          git push origin HEAD:public-files-data
