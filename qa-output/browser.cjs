@@ -31,6 +31,8 @@ async function setup(browser, width, height) {
     };
   });
   const page = await context.newPage();
+  page.setDefaultTimeout(7000);
+  page.setDefaultNavigationTimeout(12000);
   page.on('pageerror',error => errors.push(error.message));
   page.on('console',message => {if (message.type() === 'error') errors.push(message.text());});
   page.on('response',response => {if (response.status() >= 400 && response.url().startsWith(base)) errors.push(String(response.status()) + ' ' + response.url());});
@@ -55,7 +57,7 @@ async function run() {
       return;
     }
     await fs.mkdir('qa-output',{recursive:true});
-    for (const [width,height] of sizes) {
+    await Promise.all(sizes.map(async ([width,height]) => {
       const {page,context} = await setup(browser,width,height);
       const response = await page.goto(base);
       assert.equal(response.status(),200);
@@ -70,18 +72,25 @@ async function run() {
       assert.ok(!(await page.locator('advent-badge').getByRole('link',{name:'Bluesky'}).isVisible()));
       await layout(page);
       if (width === 1440 || width === 390) {
-        await page.locator('.case-card img').evaluateAll(async images => Promise.all(images.map(image => {image.loading = 'eager';return image.decode();})));
+        await page.locator('.case-card img').evaluateAll(images => images.forEach(image => {image.loading = 'eager';}));
+        await page.waitForFunction(() => Array.from(document.querySelectorAll('.case-card img')).every(image => image.complete && image.naturalWidth > 0));
         await page.screenshot({path:width === 1440 ? 'qa-output/desktop.jpg' : 'qa-output/mobile.jpg',type:'jpeg',quality:81,animations:'disabled'});
       }
       for (const [slug,answer] of cases) {
+        console.log(width + '×' + height + ' opening ' + slug);
         await page.goto(base + '#/case/' + slug);
+        await page.waitForFunction(() => document.querySelector('.dossier') !== null);
         await page.locator('.evidence').first().waitFor();
         for (const item of await page.locator('.evidence').all()) {
-          if (!(await item.getAttribute('open') !== null)) await item.locator('summary').click();
+          if (await item.getAttribute('open') === null) {
+            const summary = item.locator('summary');
+            if (width < 700) await summary.tap();
+            else await summary.click();
+          }
           const tool = item.locator('[data-tool]');
           if (await tool.count()) {
             await tool.locator('> *').first().waitFor();
-            for (const image of await tool.locator('img').all()) await image.evaluate(image => image.decode());
+            await tool.locator('img').evaluateAll(images => images.forEach(image => {image.loading = 'eager';}));
             for (const range of await tool.locator('input[type=range]').all()) {
               await range.focus();
               await page.keyboard.press('End');
@@ -143,7 +152,7 @@ async function run() {
       }
       console.log(width + '×' + height + ': five cases, evidence, instruments, verdicts, reload, history, completion and reset passed.');
       await context.close();
-    }
+    }));
     const {page} = await setup(browser,1200,630);
     await page.goto(base);
     await page.locator('.featured img').evaluate(image => image.decode());

@@ -12,7 +12,7 @@ Open a case, inspect four evidence entries in any order, and submit a hypothesis
 | --- | --- | --- |
 | 001 · Inventory No. 1192 | What can link a Knippel impression to a missing museum holding? | A comparative lithograph, the four-entry inventory, institutional announcements and the museum’s account of the marks. |
 | 002 · A Palace Out of Place | How did Warsaw change a palace’s relationship to the Saxon Axis? | A site plan, an interactive angular reconstruction, 1970 archive photographs, and published measures and times. |
-| 003 · The Nine-Day Signal | What could cause the rhythm measured across Earth in September 2023? | Published measurements from Svennevig et al., a synthetic seismogram and spectrum, a standing-wave model and an opt-in sonification. |
+| 003 · The Nine-Day Signal | What could cause the rhythm measured across Earth in September 2023? | A filtered original EarthScope excerpt, published station-level Love factors and frequency measurements from Svennevig et al., a synthetic seismogram and spectrum, a standing-wave model and an opt-in sonification. |
 | 004 · The Wall Behind Her | When did the wall in Vermeer’s painting acquire its familiar appearance? | Before-and-after reproductions, a paint-layer diagram and Dresden’s conservation record. |
 | 005 · The Underground Museum | Which holdings can be linked to different wartime refuges? | TfL’s archive guide, British Museum photographs and parliamentary evidence, and a branch map and destination-matching exercise. |
 
@@ -30,7 +30,7 @@ The local reference images are:
 
 ## Research methodology
 
-The cases compare independent records where available. Related institutional announcements count as related accounts. Publication dates, dates attributed to artifacts and the dates of the events are kept distinct. The apparent disagreement over the Knippel date remains visible, and the returned impression remains unsuffixed. The palace timeline follows the dated PAP interval and reports the archive album’s shorter description. The Greenland charts reproduce the published frequency with a mathematical sinusoid and an illustrative decay function. There are no original seismic samples or measured amplitudes in the interactive charts. Geographic and paint-layer graphics are labelled schematics. Sources that cannot confidently be republished are linked to their custodians.
+The cases compare independent records where available. Related institutional announcements count as related accounts. Publication dates, dates attributed to artifacts and the dates of the events are kept distinct. The apparent disagreement over the Knippel date remains visible, and the returned impression remains unsuffixed. The palace timeline follows the dated PAP interval and reports the archive album’s shorter description. The Greenland tools distinguish original instrument samples from the mathematical reconstruction. The [EarthScope MiniSEED hour](https://service.iris.edu/fdsnws/dataselect/1/query?net=II&sta=BFO&loc=10&cha=LHZ&starttime=2023-09-16T13:00:00&endtime=2023-09-16T14:00:00) was detrended, tapered, filtered at 10–12 mHz, and trimmed to 13:20–13:30 UTC. The displayed series is peak-normalized and sampled every two seconds. Its amplitude is relative to that excerpt. The model uses a separate sinusoid and illustrative decay function. Geographic and paint-layer graphics are labelled schematics. Sources that cannot confidently be republished are linked to their custodians.
 
 ## Development
 

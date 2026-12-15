@@ -1,5 +1,6 @@
 import type { CaseFile } from './cases';
 import { sources } from './sources';
+import { bfoRecordedSeries } from './bfo';
 
 type Update = (value: number) => string;
 const caption = (text: string) => `<p class="tool-caption">${text}</p>`;
@@ -153,13 +154,17 @@ function chart(name: string, vertical: string, ticks: string[]) {
 }
 
 function signal(host: HTMLElement, panel: HTMLDetailsElement) {
-  host.innerHTML = `<div class="signal-console"><p class="eyebrow">Reconstructed signal · synthetic data</p>
+  host.innerHTML = `<div class="signal-console"><p class="eyebrow" data-signal-label>Model waveform · synthetic data</p>
     <div data-switch></div><div data-chart></div><div data-window></div>
     <div class="audio-controls"><button type="button" class="button secondary" data-audio>Play sonification</button><span data-audio-note role="status">Audio off · 178 Hz transposition</span></div></div>`;
   const display = host.querySelector('[data-chart]')!;
+  const label = host.querySelector('[data-signal-label]')!;
+  const windowControl = host.querySelector<HTMLElement>('[data-window]')!;
   let day = 0;
   let mode = 0;
   function show() {
+    label.textContent = ['Model waveform · synthetic data','Model spectrum · synthetic data','Model envelope · synthetic data','EarthScope II.BFO.10.LHZ · recorded data'][mode]!;
+    windowControl.hidden = mode === 3;
     if (mode === 0) {
       display.innerHTML = chart('Synthetic ten-minute seismic waveform', 'Relative amplitude', ['0 s','150 s','300 s','450 s','600 s']);
       const points = samples(360, x => -signalAt(day * daySeconds + 600 * x) * attenuation(day));
@@ -179,18 +184,22 @@ function signal(host: HTMLElement, panel: HTMLDetailsElement) {
       });
       display.querySelector('.plot')?.setAttribute('d',trace(points,[55,154,565,105]));
       display.querySelector('svg')?.insertAdjacentHTML('beforeend','<path d="M362.36 45V155" stroke="#d38c77" stroke-dasharray="4 4"/><text x="373" y="42">10.88 mHz</text>');
-    } else {
+    } else if (mode === 2) {
       display.innerHTML = chart('Illustrative nine-day amplitude envelope', 'Relative amplitude envelope', ['Day 0','Day 3','Day 6','Day 9']);
       const x = 55 + day / 9 * 565;
       display.querySelector('.plot')?.setAttribute('d',trace(samples(90,x => -attenuation(x*9)),[55,154,565,105]));
       display.querySelector('svg')?.insertAdjacentHTML('beforeend',`<path d="M${x} 45V155" stroke="#d38c77" stroke-dasharray="4 4"/>`);
+    } else {
+      display.innerHTML = chart('Recorded II.BFO vertical component from 13:20 to 13:30 UTC, filtered','Normalized filtered counts',['13:20 UTC','13:22:30','13:25','13:27:30','13:30']);
+      display.querySelector('.plot')?.setAttribute('d',trace(bfoRecordedSeries.map(value => -value),[55,chartMiddle,565,51]));
+      display.insertAdjacentHTML('beforeend',caption('16 September 2023. The 1 Hz record was detrended, tapered, filtered at 10–12 mHz, normalized to the excerpt peak and plotted every 2 seconds. It shows a selected band of ground motion, not calibrated displacement.'));
     }
   }
-  choices(host.querySelector<HTMLElement>('[data-switch]')!, 'Signal views', ['Waveform','Spectrum','Nine-day envelope'], index => {mode = index;show();});
-  range(host.querySelector<HTMLElement>('[data-window]')!, 'Observation window starts',0,0,9,value => {
+  choices(host.querySelector<HTMLElement>('[data-switch]')!, 'Signal views', ['Model waveform','Model spectrum','Nine-day envelope','Recorded excerpt'], index => {mode = index;show();});
+  range(windowControl, 'Model window starts',0,0,9,value => {
     day = value;show();return 'Day ' + value.toFixed(1);
   },0.5);
-  host.insertAdjacentHTML('beforeend',caption('10.88 mHz gives a period of about 92 seconds. The spectrum normalizes the selected ten-minute window. The envelope uses illustrative exponential decay. Audio shifts the same frequency upward by a factor of 16,384.'));
+  host.insertAdjacentHTML('beforeend',caption('The model uses the published frequency of 10.88 mHz (about 92 seconds). Its envelope uses illustrative exponential decay. The audio shifts the model’s frequency into hearing range by a factor of 16,384.'));
   const control = host.querySelector<HTMLButtonElement>('[data-audio]')!;
   const audioNote = host.querySelector('[data-audio-note]')!;
   let context: AudioContext | undefined;
@@ -236,6 +245,26 @@ function signal(host: HTMLElement, panel: HTMLDetailsElement) {
   const closed = () => {if (!panel.open) stop();};
   panel.addEventListener('toggle', closed);
   return () => {panel.removeEventListener('toggle',closed);stop();};
+}
+
+const stationFactors = [
+  ['II.ALE', -0.49], ['II.BFO', -0.32], ['II.BORG', -0.38],
+  ['IC.HIA', 0.28], ['IU.HRV', 0.79], ['IU.KONO', 0.35],
+] as const;
+
+function stations(host: HTMLElement) {
+  const scale = 210;
+  host.innerHTML = `<svg class="plate scientific" viewBox="0 0 640 264" role="img" aria-label="Bar chart of published Love factors for six seismic stations">
+    <rect width="640" height="264" fill="#252924"/>
+    <text x="114" y="26">Rayleigh tendency</text><text x="398" y="26">Love tendency</text>
+    <path d="M340 38V231" stroke="#afa997"/>
+    ${stationFactors.map(([name,value],index) => {
+      const row = 57 + 30 * index;
+      const x = 340 + Math.min(0,value) * scale;
+      return `<text x="23" y="${row+5}">${name}</text><rect x="${x}" y="${row-8}" width="${Math.abs(value)*scale}" height="15" fill="${value<0 ? '#b5c8a9' : '#ce8d7a'}"/><text x="${value < 0 ? x-50 : x+value*scale+10}" y="${row+5}">${value.toFixed(2)}</text>`;
+    }).join('')}
+    <text x="128" y="249">−1</text><text x="335" y="249">0</text><text x="550" y="249">1</text></svg>`;
+  host.insertAdjacentHTML('beforeend',caption('Six station values from the published Figure 5A data. The Love factor is a dimensionless measure of relative surface-wave contribution. This is a derived station measurement, separate from the synthetic waveform.'));
 }
 
 function fjord(host: HTMLElement) {
@@ -328,6 +357,7 @@ export function mountTool(host: HTMLElement, file: CaseFile, panel: HTMLDetailsE
     case 'photo': return photo(host,file);
     case 'signal': return signal(host,panel);
     case 'fjord': return fjord(host);
+    case 'stations': return stations(host);
     case 'layers': return layers(host);
     case 'art': return art(host);
     case 'tube': return tube(host);
