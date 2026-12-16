@@ -2,7 +2,7 @@ name: Check the published Public Files release
 on:
   push:
     branches: [public-files-release-check]
-    paths: [.github/workflows/public-files-release-check.yml]
+    paths: [.github/workflows/public-files-release-check.yml, qa-output/final-release-check.cjs]
 permissions:
   contents: write
 jobs:

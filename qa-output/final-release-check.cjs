@@ -110,6 +110,7 @@ async function run() {
     for(const panel of await page.locator('details.evidence').all()){
       if(await panel.getAttribute('open')===null) await panel.locator('summary').click();
     }
+    await page.locator('#seen-count').filter({hasText:/4 \/ 4 inspected/i}).waitFor();
     assert.match(await page.locator('#seen-count').innerText(),/4 \/ 4 inspected/i);
     await page.getByRole('radio',{name:'A museum impression was identified. The public release leaves its suffix open.'}).check();
     await page.getByRole('button',{name:'Submit verdict'}).click();
