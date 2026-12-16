@@ -1,0 +1,45 @@
+name: Check the published Public Files release
+on:
+  push:
+    branches: [public-files-release-check]
+    paths: [.github/workflows/public-files-release-check.yml, qa-output/final-release-check.cjs]
+permissions:
+  contents: write
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      RELEASE_SHA: e00c4f08cf7f8bc98d1fbd0e3956ec7824284b0a
+      PUBLISHED_ENTRY: index-DxIJmiXe.js
+      EXPECTED_PREVIEW_BLOB: e907afb539118cf8f3c24178eb425d7c0581f34d
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify the deployed site in Chromium and capture the open ledger
+        run: |
+          npm install --prefix "$RUNNER_TEMP/public-files-browser" playwright
+          export NODE_PATH="$RUNNER_TEMP/public-files-browser/node_modules"
+          if command -v google-chrome >/dev/null; then
+            export CHROME_BIN="$(command -v google-chrome)"
+          else
+            "$RUNNER_TEMP/public-files-browser/node_modules/.bin/playwright" install --with-deps chromium
+          fi
+          timeout 75s node qa-output/final-release-check.cjs
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: Inventory-No-1192-desktop
+          path: ${{ runner.temp }}/public-files-release/inventory-1192-ledger.png
+          if-no-files-found: error
+          retention-days: 7
+      - name: Record a binary copy for direct delivery
+        run: |
+          set -e
+          screenshot="$RUNNER_TEMP/public-files-release/inventory-1192-ledger.png"
+          mkdir -p qa-output/release-capture
+          split -b 270000 -d -a 3 "$screenshot" qa-output/release-capture/png-
+          sha256sum "$screenshot" | cut -d ' ' -f 1 > qa-output/release-capture/sha256.txt
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add qa-output/release-capture
+          git commit -m 'Capture the public Inventory No. 1192 ledger'
+          git push origin HEAD:public-files-release-check
