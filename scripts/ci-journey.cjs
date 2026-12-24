@@ -10,6 +10,7 @@ module.exports = async ({page,assert})=>{
   const evidence=page.locator('[data-evidence]').last();
   await evidence.locator('summary').click();
   assert.equal(await evidence.getAttribute('open'),'');
+  await evidence.getByText('Inspected',{exact:true}).waitFor();
   await page.reload();
   await evidence.waitFor();
   assert.equal(await evidence.getAttribute('open'),'');
