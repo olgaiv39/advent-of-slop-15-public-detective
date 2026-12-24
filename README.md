@@ -38,3 +38,7 @@ GitHub Actions publishes the production build on the repository subpath. No acco
 ## How it was made
 
 Codex, using an OpenAI GPT-6 family model, researched the records with web and archive tools, wrote and implemented the experience, and used OpenAI image generation for the credited editorial covers. The exact model variant and token usage measurement were unavailable.
+
+## Docker
+
+Run `docker compose up --build` to serve the production build locally. See the [Docker guide](docs/docker.md) for the port, development and validation commands.
