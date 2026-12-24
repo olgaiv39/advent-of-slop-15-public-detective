@@ -1,15 +1,15 @@
 name: Retrieve published-network station excerpt
 on:
-  push:
-    branches: [public-files-data]
-    paths: [.github/workflows/public-files-data.yml]
+  workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   record:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - run: |
           base='https://service.iris.edu/fdsnws/dataselect/1/query?net=II&sta=BFO&loc=10&cha=LHZ&starttime=2023-09-16T13:00:00&endtime=2023-09-16T14:00:00'
           curl -fLsS --max-time 45 --retry 1 "$base" -o /tmp/bfo.mseed
@@ -37,8 +37,10 @@ jobs:
           Path('qa-output/bfo.json').write_text(json.dumps(output, indent=2) + '\n')
           print('Recorded station excerpt:', clip, 'peak filtered counts:', peak)
           PY
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add qa-output/bfo.json
-          git commit -m 'Stage filtered II.BFO station data'
-          git push origin HEAD:public-files-data
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        if: always()
+        with:
+          name: public-files-data-evidence
+          path: |
+            qa-output/bfo.json
+          retention-days: 10
