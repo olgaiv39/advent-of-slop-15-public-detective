@@ -1,6 +1,8 @@
 import type { CaseFile } from './cases';
 import { sources } from './sources';
 import { bfoRecordedSeries } from './bfo';
+import { attenuation, fixedSpectrum, normalizedSpectrum, palaceRotation, periodSeconds, samples, spectrumLimitHz, waveform } from './signal.ts';
+import { createSonification } from './sonification.ts';
 
 type Update = (value: number) => string;
 const caption = (text: string) => `<p class="tool-caption">${text}</p>`;
@@ -27,19 +29,22 @@ function choices(host: HTMLElement, label: string, descriptions: string[], updat
   group.className = 'button-row pickers';
   group.setAttribute('role','group');
   group.setAttribute('aria-label', label);
+  const select = (index: number) => buttons.forEach((item, position) =>
+    item.setAttribute('aria-pressed', String(position === index)));
   const buttons = descriptions.map((description, index) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = description;
     button.setAttribute('aria-pressed',String(index === 0));
     button.onclick = () => {
-      buttons.forEach((item, position) => item.setAttribute('aria-pressed', String(position === index)));
+      select(index);
       update(index);
     };
     group.append(button);
     return button;
   });
   host.append(group);
+  return select;
 }
 
 function timeline(host: HTMLElement, file: CaseFile) {
@@ -111,11 +116,13 @@ function palace(host: HTMLElement) {
     <text x="32" y="38">SCHEMATIC PLAN</text><text x="32" y="62">Not to scale</text>
   </svg>`;
   const building = host.querySelector('#palace-model')!;
+  let selectOrientation: ReturnType<typeof choices> | undefined;
   const position = range(host,'Rotation from original frontage',0,0,74,value => {
-    building.setAttribute('transform',`translate(238 135) rotate(${74 - value})`);
+    building.setAttribute('transform',`translate(238 135) rotate(${palaceRotation(value)})`);
+    selectOrientation?.(value === 0 ? 0 : value === 74 ? 1 : -1);
     return value + '°';
   });
-  choices(host,'Recorded orientations',['Before · 0°','After · 74°'],index => position.set(index === 0 ? 0 : 74));
+  selectOrientation = choices(host,'Recorded orientations',['Before · 0°','After · 74°'],index => position.set(index === 0 ? 0 : 74));
   host.insertAdjacentHTML('beforeend',caption('The red line indicates the main façade. This schematic uses a fixed center solely to compare orientations. The marked center is not a surveyed pivot.'));
 }
 
@@ -129,8 +136,6 @@ function photo(host: HTMLElement, file: CaseFile) {
   }
 }
 
-const frequencyHz = 0.01088;
-const daySeconds = 86400;
 const chartWidth = 640;
 const chartLeft = 55;
 const chartRight = 620;
@@ -139,10 +144,6 @@ const trace = (points: number[], dimensions: [number, number, number, number]) =
   const [left, top, width, height] = dimensions;
   return points.map((point,index) => (index ? 'L' : 'M') + (left + index * width / (points.length - 1)).toFixed(1) + ' ' + (top + point * height).toFixed(1)).join('');
 };
-const samples = (size: number, callback: (proportion: number, index: number) => number) => Array.from({length:size}, (_,i) => callback(i / (size - 1), i));
-const signalAt = (seconds: number) => Math.sin(2 * Math.PI * frequencyHz * seconds);
-const attenuation = (day: number) => Math.exp(-day / 2.4);
-
 function chart(name: string, vertical: string, ticks: string[]) {
   return `<svg class="plate scientific" viewBox="0 0 ${chartWidth} 195" role="img" aria-label="${name}">
   <rect width="${chartWidth}" height="195" fill="#252924"/>
@@ -155,35 +156,40 @@ function chart(name: string, vertical: string, ticks: string[]) {
 
 function signal(host: HTMLElement, panel: HTMLDetailsElement) {
   host.innerHTML = `<div class="signal-console"><p class="eyebrow" data-signal-label>Model waveform · synthetic data</p>
-    <div data-switch></div><div data-chart></div><div data-window></div>
+    <div data-switch></div><div data-spectrum hidden></div><div data-chart></div><div data-window></div>
     <div class="audio-controls"><button type="button" class="button secondary" data-audio>Play sonification</button><span data-audio-note role="status">Audio off · 178 Hz transposition</span></div></div>`;
   const display = host.querySelector('[data-chart]')!;
   const label = host.querySelector('[data-signal-label]')!;
   const windowControl = host.querySelector<HTMLElement>('[data-window]')!;
+  const spectrumControl = host.querySelector<HTMLElement>('[data-spectrum]')!;
   let day = 0;
   let mode = 0;
+  let normalize = false;
+  choices(spectrumControl, 'Spectrum scale', ['Fixed scale','Normalized'], index => {
+    normalize = index === 1;
+    show();
+  });
   function show() {
     label.textContent = ['Model waveform · synthetic data','Model spectrum · synthetic data','Model envelope · synthetic data','EarthScope II.BFO.10.LHZ · recorded data'][mode]!;
     windowControl.hidden = mode === 3;
+    spectrumControl.hidden = mode !== 1;
     if (mode === 0) {
       display.innerHTML = chart('Synthetic ten-minute seismic waveform', 'Relative amplitude', ['0 s','150 s','300 s','450 s','600 s']);
-      const points = samples(360, x => -signalAt(day * daySeconds + 600 * x) * attenuation(day));
+      const points = waveform(day).map(value => -value);
       display.querySelector('.plot')?.setAttribute('d',trace(points,[55,chartMiddle,565,51]));
     } else if (mode === 1) {
-      display.innerHTML = chart('Magnitude spectrum of the synthetic waveform', 'Relative magnitude', ['0 mHz','5','10','15','20 mHz']);
-      const window = samples(300,(x) => signalAt(day * daySeconds + 600 * x) * (0.5 - 0.5 * Math.cos(2 * Math.PI * x)));
-      const points = samples(140, fraction => {
-        let real = 0;
-        let imaginary = 0;
-        window.forEach((amplitude,index) => {
-          const phase = 2 * Math.PI * 0.020 * fraction * 600 * index / (window.length - 1);
-          real += amplitude * Math.cos(phase);
-          imaginary += amplitude * Math.sin(phase);
-        });
-        return -Math.hypot(real,imaginary) / 75;
-      });
+      display.innerHTML = chart(
+        normalize ? 'Peak-normalized synthetic spectrum' : 'Fixed-scale synthetic spectrum',
+        normalize ? 'Relative to this peak' : 'Relative to unit amplitude',
+        ['0 mHz','5','10','15',`${spectrumLimitHz * 1000} mHz`]);
+      const magnitudes = fixedSpectrum(day);
+      const points = (normalize ? normalizedSpectrum(magnitudes) : magnitudes).map(value => -value);
       display.querySelector('.plot')?.setAttribute('d',trace(points,[55,154,565,105]));
       display.querySelector('svg')?.insertAdjacentHTML('beforeend','<path d="M362.36 45V155" stroke="#d38c77" stroke-dasharray="4 4"/><text x="373" y="42">10.88 mHz</text>');
+      display.insertAdjacentHTML('beforeend',caption(
+        (normalize ? 'Normalized to the selected day’s own peak. This removes amplitude differences between days.' :
+          'Fixed reference is a unit-amplitude sine wave. Relative magnitude falls with the same illustrative decay as the waveform.') +
+        ' The scan covers 0–20 mHz. The model frequency is marked at 10.88 mHz.'));
     } else if (mode === 2) {
       display.innerHTML = chart('Illustrative nine-day amplitude envelope', 'Relative amplitude envelope', ['Day 0','Day 3','Day 6','Day 9']);
       const x = 55 + day / 9 * 565;
@@ -199,52 +205,27 @@ function signal(host: HTMLElement, panel: HTMLDetailsElement) {
   range(windowControl, 'Model window starts',0,0,9,value => {
     day = value;show();return 'Day ' + value.toFixed(1);
   },0.5);
-  host.insertAdjacentHTML('beforeend',caption('The model uses the published frequency of 10.88 mHz (about 92 seconds). Its envelope uses illustrative exponential decay. The audio shifts the model’s frequency into hearing range by a factor of 16,384.'));
+  host.insertAdjacentHTML('beforeend',caption(`The model uses the published frequency of 10.88 mHz (about ${Math.round(periodSeconds)} seconds). Its envelope uses illustrative exponential decay. The audio shifts the model’s frequency into hearing range by a factor of 16,384.`));
   const control = host.querySelector<HTMLButtonElement>('[data-audio]')!;
   const audioNote = host.querySelector('[data-audio-note]')!;
-  let context: AudioContext | undefined;
-  let oscillator: OscillatorNode | undefined;
-  function stop() {
-    oscillator?.stop();
-    oscillator = undefined;
-    if (context && context.state !== 'closed') void context.close();
-    context = undefined;
-    control.textContent = 'Play sonification';
-    audioNote.textContent = 'Audio off · 178 Hz transposition';
-  }
-  control.onclick = async () => {
-    if (context) {stop();return;}
-    try {
-      const current = new AudioContext();
-      context = current;
-      await current.resume();
-      if (context !== current) return;
-      const tone = current.createOscillator();
-      tone.type = 'sine';
-      tone.frequency.value = frequencyHz * 16384;
-      const volume = current.createGain();
-      volume.gain.setValueAtTime(0,current.currentTime);
-      volume.gain.linearRampToValueAtTime(0.055 * attenuation(day), current.currentTime + 0.18);
-      volume.gain.setTargetAtTime(0, current.currentTime + 3, 0.15);
-      tone.connect(volume).connect(current.destination);
-      oscillator = tone;
-      tone.onended = () => {
-        if (context !== current) return;
-        oscillator = undefined;
-        stop();
-      };
-      tone.start();
-      tone.stop(current.currentTime + 3.8);
-      control.textContent = 'Stop sonification';
-      audioNote.textContent = 'Playing a synthesized transposition';
-    } catch {
-      stop();
-      audioNote.textContent = 'Audio unavailable in this browser.';
-    }
-  };
-  const closed = () => {if (!panel.open) stop();};
+  const audio = createSonification(() => new AudioContext(), state => {
+    control.textContent = state === 'starting' ? 'Cancel sonification' :
+      state === 'playing' ? 'Stop sonification' : 'Play sonification';
+    audioNote.textContent = {
+      off:'Audio off · 178 Hz transposition',
+      starting:'Preparing sonification',
+      playing:'Playing a synthesized transposition',
+      unavailable:'Audio unavailable in this browser.',
+    }[state];
+  });
+  control.onclick = () => { void audio.toggle(day); };
+  const closed = () => { if (!panel.open) audio.stop(); };
   panel.addEventListener('toggle', closed);
-  return () => {panel.removeEventListener('toggle',closed);stop();};
+  return () => {
+    control.onclick = null;
+    panel.removeEventListener('toggle',closed);
+    audio.stop();
+  };
 }
 
 const stationFactors = [
