@@ -1,46 +1,27 @@
 import './style.css';
+import toolEntry from 'virtual:tool-entry';
+import { canCloseArchive, inspectEvidence, solvedCount, submitVerdict, workFor, type RecordOfWork } from './investigation.ts';
+import { canLoadReviewed, createProgressStore, progressKey, type StoredProgressReview } from './progress.ts';
+import { retryableModule, toolMount } from './tool-loader.ts';
 import { cases, type CaseFile, type Evidence } from './cases';
 import { accessed, sources, type SourceId } from './sources';
 
 const app = document.querySelector<HTMLElement>('#app');
 if (!app) throw new Error('Missing application root');
 const root = app;
-const storageKey = 'the-public-files-progress-v1';
-type RecordOfWork = { seen: number[]; solved: boolean; last: number };
-type Progress = { lastCase?: string; work: Record<string, RecordOfWork> };
-let progress = loadProgress();
+const store = createProgressStore({
+  read: () => localStorage.getItem(progressKey),
+  write: value => localStorage.setItem(progressKey, value),
+});
 let cleanup: (() => void) | undefined;
 
-function loadProgress(): Progress {
-  try {
-    const data = JSON.parse(localStorage.getItem(storageKey) ?? '{}') as Partial<Progress>;
-    return {
-      lastCase: cases.some(file => file.id === data.lastCase) ? data.lastCase : undefined,
-      work: Object.fromEntries(cases.flatMap(file => {
-        const record = data.work?.[file.id];
-        if (!record || !Array.isArray(record.seen)) return [];
-        const seen = [...new Set(record.seen.filter(index => Number.isInteger(index) && index >= 0 && index < file.evidence.length))];
-        return [[file.id, {seen, solved: record.solved === true, last: seen.includes(record.last) ? record.last : -1}]];
-      })),
-    };
-  } catch {
-    return {work:{}};
-  }
-}
+const loadTools = retryableModule<typeof import('./tools.ts')>(attempt => {
+  const url = new URL(toolEntry, location.href);
+  if (attempt) url.searchParams.set('retry', String(attempt));
+  return import(/* @vite-ignore */ url.href);
+});
 
-function save() {
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(progress));
-  } catch {
-    const status = document.querySelector('#local-status');
-    if (status) status.textContent = 'Progress is available for this visit. This browser blocked local storage.';
-  }
-}
-
-function work(file: CaseFile): RecordOfWork {
-  return progress.work[file.id] ??= {seen: [], solved: false, last: -1};
-}
-const solvedCount = () => cases.filter(file => progress.work[file.id]?.solved).length;
+const complete = () => canCloseArchive(store.progress);
 const href = (file: CaseFile) => '#/case/' + file.id;
 const image = (name: string) => './images/' + name;
 const arrow = '<span class="arrow" aria-hidden="true">↗</span>';
@@ -55,18 +36,91 @@ function chrome(page: string) {
     <header class="mastbar wrap">
       <a class="brand" href="#/" aria-label="The Public Files home"><span class="brand-mark" aria-hidden="true"></span>THE PUBLIC FILES</a>
       <nav aria-label="Archive"><a href="#/" ${page === 'home' ? 'aria-current="page"' : ''}>Case index</a><a href="#/sources" ${page === 'sources' ? 'aria-current="page"' : ''}>Sources</a></nav>
-      <a class="archive-status" href="${solvedCount() === cases.length ? '#/complete' : '#/'}">${solvedCount()} / 5 <span>solved</span></a>
-    </header>`;
+      <a class="archive-status" href="${complete() ? '#/complete' : '#/'}">${solvedCount(store.progress)} / ${cases.length} <span>solved</span></a>
+    </header>
+    <aside class="wrap progress-notice" id="progress-notice" hidden>
+      <p id="local-status" role="status"></p><div class="button-row">
+      <button class="text-btn" type="button" data-retry-save>Retry saving</button>
+      <button class="text-btn" type="button" data-review>Review stored progress</button>
+      </div>
+    </aside>`;
 }
 
 function footer() {
-  return `<footer class="wrap site-footer"><span>THE PUBLIC FILES</span><a href="#/sources">Sources &amp; methodology</a><span id="local-status" role="status"></span><button class="text-btn" type="button" data-reset>Reset progress</button></footer>
-    <dialog id="reset-dialog"><form method="dialog"><h2>Reset archive progress?</h2><p>This clears evidence views and solved cases saved in this browser.</p><div class="button-row"><button value="cancel" class="button secondary" autofocus>Cancel</button><button value="reset" class="button">Reset progress</button></div></form></dialog>`;
+  return `<footer class="wrap site-footer"><span>THE PUBLIC FILES</span><a href="#/sources">Sources &amp; methodology</a><button class="text-btn" type="button" data-reset>Reset progress</button></footer>
+    <dialog aria-labelledby="progress-heading" id="progress-dialog"><form method="dialog">
+      <h2 id="progress-heading"></h2><p data-stored-summary></p>
+      <div class="button-row"><button value="cancel" class="button secondary" autofocus>Keep current work</button>
+      <button value="load" class="button secondary">Load stored progress</button>
+      <button value="replace" class="button">Replace stored progress</button></div>
+    </form></dialog>`;
+}
+
+function refreshStorageNotice() {
+  const notice = root.querySelector<HTMLElement>('#progress-notice');
+  if (!notice) return;
+  const messages = {
+    ready:'',
+    damaged:'Some stored progress is damaged. Usable work is available for this visit. Review before writing to this browser.',
+    future:'Stored progress belongs to an unsupported version. Your current work stays available for this visit.',
+    unreadable:'Stored progress could not be read. Your current work stays available for this visit.',
+    unsaved:'Your progress could not be saved. Your current work stays available for this visit.',
+    conflict:'Stored progress changed in another page. Your current work is still here. Review the stored record to choose what to keep.',
+  };
+  notice.hidden = store.notice === 'ready';
+  notice.querySelector('#local-status')!.textContent = messages[store.notice];
+  notice.querySelector<HTMLButtonElement>('[data-retry-save]')!.hidden = !store.canRetry;
+}
+
+function bindStorageControls() {
+  const dialog = root.querySelector<HTMLDialogElement>('#progress-dialog')!;
+  const heading = dialog.querySelector('#progress-heading')!;
+  const summary = dialog.querySelector('[data-stored-summary]')!;
+  const load = dialog.querySelector<HTMLButtonElement>('[value=load]')!;
+  const replace = dialog.querySelector<HTMLButtonElement>('[value=replace]')!;
+  let reviewed: StoredProgressReview | undefined;
+  let reset = false;
+
+  function open(resetRequested: boolean) {
+    reviewed = store.review();
+    reset = resetRequested;
+    heading.textContent = reset ? 'Reset archive progress?' : 'Review stored progress';
+    summary.textContent = !reviewed ? 'The stored record is unavailable. Try opening this review again when storage is available.' :
+      reviewed.raw === null ? 'No saved record is present in this browser.' :
+      reviewed.kind === 'future' ? 'The stored record is from an unsupported version.' :
+      `Stored progress has ${solvedCount(reviewed.progress)} solved cases and ${Object.values(reviewed.progress.work).reduce((total, entry) => total + (entry?.seen.length ?? 0), 0)} inspected evidence entries.` +
+        (reviewed.kind === 'damaged' ? ' Some stored data is damaged.' : '');
+    if (reviewed) summary.textContent += reset ?
+      ' Resetting clears both the reviewed record and your current work.' :
+      ' Loading replaces your current in-memory work with the stored view. Replacing writes your current work over the record described here.';
+    load.hidden = reset || !reviewed || !canLoadReviewed(reviewed);
+    replace.hidden = !reviewed;
+    replace.textContent = reset ? 'Reset progress' : 'Replace stored progress';
+    dialog.returnValue = '';
+    dialog.showModal();
+    refreshStorageNotice();
+  }
+
+  root.querySelector('[data-reset]')?.addEventListener('click', () => open(true));
+  root.querySelector('[data-review]')?.addEventListener('click', () => open(false));
+  root.querySelector('[data-retry-save]')?.addEventListener('click', () => {
+    store.save();
+    refreshStorageNotice();
+  });
+  dialog.addEventListener('close', () => {
+    if (!reviewed) return;
+    if (dialog.returnValue === 'load' && store.load(reviewed)) render(true, false);
+    if (dialog.returnValue === 'replace' && store.replace(reviewed, reset ? {work:{}} : store.progress) && reset) {
+      if (location.hash === '#/') render(true);
+      else location.hash = '#/';
+    }
+    refreshStorageNotice();
+  });
 }
 
 function card(file: CaseFile) {
-  const count = progress.work[file.id]?.seen.length ?? 0;
-  const solved = progress.work[file.id]?.solved;
+  const count = store.progress.work[file.id]?.seen.length ?? 0;
+  const solved = store.progress.work[file.id]?.solved;
   return `<a class="case-card${accent(file)}" href="${href(file)}">${cover(file)}
     <div class="card-copy"><div class="eyebrow card-tag"><span>FILE ${file.number}</span><span>${solved ? 'SOLVED' : count ? count + '/' + file.evidence.length + ' INSPECTED' : file.subject}</span></div>
     <h3>${file.title} ${arrow}</h3><div class="card-place">${file.location} <span>·</span> ${file.period}</div></div></a>`;
@@ -74,8 +128,8 @@ function card(file: CaseFile) {
 
 function home() {
   const featured = cases[0]!;
-  const recent = cases.find(file => file.id === progress.lastCase);
-  const completed = solvedCount() === cases.length;
+  const recent = cases.find(file => file.id === store.progress.lastCase);
+  const completed = complete();
   return `${chrome('home')}<div id="content" class="wrap" tabindex="-1">
     <section class="front" aria-labelledby="front-title">
       <div class="front-text">
@@ -130,7 +184,7 @@ function evidencePanel(item: Evidence, index: number, entry: RecordOfWork) {
 }
 
 function casePage(file: CaseFile) {
-  const entry = work(file);
+  const entry = workFor(store.progress,file);
   const index = cases.indexOf(file);
   const previous = cases[index - 1];
   const next = cases[index + 1];
@@ -171,7 +225,7 @@ function completion() {
 }
 
 function bindCase(file: CaseFile) {
-  const entry = work(file);
+  const entry = workFor(store.progress,file);
   const listeners: (() => void)[] = [];
   let active = true;
   cleanup = () => {
@@ -179,49 +233,54 @@ function bindCase(file: CaseFile) {
     listeners.forEach(dispose => dispose());
   };
   root.querySelectorAll<HTMLDetailsElement>('[data-evidence]').forEach(panel => {
-    let mounted = false;
-    async function inspect() {
+    const host = panel.querySelector<HTMLElement>('[data-tool]');
+    const instrument = host && toolMount(loadTools, () => panel.open,
+      ({mountTool}) => {
+        host.replaceChildren();
+        return mountTool(host, file, panel);
+      }, () => {
+        host.innerHTML = '<p class="tool-caption" role="status">This instrument could not load.</p><button class="button secondary" type="button">Retry instrument</button>';
+        const retry = host.querySelector('button')!;
+        retry.onclick = async () => {
+          retry.disabled = true;
+          await instrument?.open();
+        };
+      });
+    if (instrument) listeners.push(instrument.close);
+    function inspect() {
       if (!panel.open || !active) return;
-      const index = Number(panel.dataset.evidence);
-      entry.last = index;
-      if (!entry.seen.includes(index)) entry.seen.push(index);
-      const seen = panel.querySelector('.seen');
-      const count = root.querySelector('#seen-count');
-      if (seen) seen.textContent = 'Inspected';
-      if (count) count.textContent = entry.seen.length + ' / ' + file.evidence.length + ' inspected';
-      save();
-      const host = panel.querySelector<HTMLElement>('[data-tool]');
-      if (!host || mounted) return;
-      mounted = true;
-      const { mountTool } = await import('./tools');
-      if (active) {
-        const dispose = mountTool(host, file, panel);
-        if (dispose) listeners.push(dispose);
+      if (inspectEvidence(file, entry, Number(panel.dataset.evidence))) {
+        const seen = panel.querySelector('.seen');
+        const count = root.querySelector('#seen-count');
+        if (seen) seen.textContent = 'Inspected';
+        if (count) count.textContent = entry.seen.length + ' / ' + file.evidence.length + ' inspected';
+        store.save();
+        refreshStorageNotice();
       }
+      void instrument?.open();
     }
     panel.addEventListener('toggle', inspect);
-    if (panel.open) void inspect();
+    if (panel.open) inspect();
   });
   const result = root.querySelector<HTMLElement>('#verdict-result');
   root.querySelector<HTMLFormElement>('#verdict-form')?.addEventListener('submit', event => {
     event.preventDefault();
     const form = event.currentTarget as HTMLFormElement;
-    const index = Number(new FormData(form).get('hypothesis'));
-    const option = file.options[index];
-    if (!result || !option) return;
-    if (index !== file.answer) {
-      result.innerHTML = `<p class="feedback" data-correct="false"><strong>Reopen the file.</strong> ${option.feedback}</p>${entry.solved ? resolution(file) : ''}`;
+    const verdict = submitVerdict(file, entry, new FormData(form).get('hypothesis'));
+    if (!result || !verdict) return;
+    if (!verdict.correct) {
+      result.innerHTML = `<p class="feedback" data-correct="false"><strong>Reopen the file.</strong> ${verdict.feedback}</p>${entry.solved ? resolution(file) : ''}`;
       return;
     }
-    entry.solved = true;
-    save();
+    if (verdict.newlySolved) store.save();
+    refreshStorageNotice();
     const status = root.querySelector<HTMLAnchorElement>('.archive-status');
     if (status) {
-      status.innerHTML = solvedCount() + ' / 5 <span>solved</span>';
-      if (solvedCount() === cases.length) status.href = '#/complete';
+      status.innerHTML = solvedCount(store.progress) + ' / ' + cases.length + ' <span>solved</span>';
+      if (complete()) status.href = '#/complete';
     }
-    result.innerHTML = `<p class="feedback" data-correct="true"><strong>Verdict supported.</strong> ${option.feedback}</p>${resolution(file)}
-      ${solvedCount() === cases.length ? '<a href="#/complete" class="button light">Read the closing report →</a>' : ''}`;
+    result.innerHTML = `<p class="feedback" data-correct="true"><strong>Verdict supported.</strong> ${verdict.feedback}</p>${resolution(file)}
+      ${complete() ? '<a href="#/complete" class="button light">Read the closing report →</a>' : ''}`;
     result.querySelector<HTMLElement>('.feedback')?.scrollIntoView({block:'nearest'});
   });
   root.querySelector('.share-case')?.addEventListener('click', async () => {
@@ -236,33 +295,28 @@ function bindCase(file: CaseFile) {
   });
 }
 
-function render(focus = false) {
+function render(focus = false, remember = true) {
   cleanup?.();
   cleanup = undefined;
   const route = location.hash.slice(1) || '/';
   const file = cases.find(item => route === '/case/' + item.id);
   if (file) {
-    progress.lastCase = file.id;
-    save();
+    if (remember && store.progress.lastCase !== file.id) {
+      store.progress.lastCase = file.id;
+      store.save();
+    }
     root.innerHTML = casePage(file);
     bindCase(file);
   } else if (route === '/sources') {
     root.innerHTML = sourcesPage();
-  } else if (route === '/complete' && solvedCount() === cases.length) {
+  } else if (route === '/complete' && complete()) {
     root.innerHTML = completion();
   } else {
     root.innerHTML = home();
   }
   document.title = file ? file.title + ' — The Public Files' : 'The Public Files — An archive of real mysteries';
-  const dialog = root.querySelector<HTMLDialogElement>('#reset-dialog');
-  root.querySelector('[data-reset]')?.addEventListener('click', () => dialog?.showModal());
-  dialog?.addEventListener('close', () => {
-    if (dialog.returnValue !== 'reset') return;
-    progress = {work:{}};
-    save();
-    if (location.hash === '#/') render(true);
-    else location.hash = '#/';
-  });
+  bindStorageControls();
+  refreshStorageNotice();
   if (focus) {
     window.scrollTo(0, 0);
     root.querySelector<HTMLElement>('#content')?.focus({preventScroll:true});
@@ -273,5 +327,12 @@ document.querySelector('.skip')?.addEventListener('click', event => {
   event.preventDefault();
   root.querySelector<HTMLElement>('#content')?.focus();
 });
+window.addEventListener('storage', event => {
+  if (event.key !== progressKey && event.key !== null) return;
+  store.observeExternalChange();
+  refreshStorageNotice();
+});
+window.addEventListener('pagehide', () => { cleanup?.(); });
+window.addEventListener('pageshow', event => { if (event.persisted) render(false, false); });
 window.addEventListener('hashchange', () => render(true));
 render();
