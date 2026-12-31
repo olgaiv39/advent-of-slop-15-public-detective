@@ -1,4 +1,6 @@
-module.exports = async ({page,assert})=>{
+const reliability = require('../tests/browser-reliability.cjs');
+
+module.exports = async ({page,assert,base,touch})=>{
   await page.locator('nav[aria-label="Archive"] a[href="#/sources"]').click();
   await page.getByRole('heading',{name:'Sources & methodology'}).waitFor();
   await page.getByRole('link',{name:'The Public Files home'}).click();
@@ -14,4 +16,13 @@ module.exports = async ({page,assert})=>{
   await page.reload();
   await evidence.waitFor();
   assert.equal(await evidence.getAttribute('open'),'');
+  await reliability.archiveJourney(page,base,touch);
+  if (!touch) {
+    const browser = page.context().browser();
+    await reliability.storageFaults(browser,base);
+    await reliability.crossTab(browser,base);
+    await reliability.toolRetry(browser,base);
+    await reliability.audioOwnership(browser,base);
+    await require('../tests/browser-ordering.cjs')(browser,base);
+  }
 };

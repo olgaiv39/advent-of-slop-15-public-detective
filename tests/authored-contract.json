@@ -1,0 +1,248 @@
+{
+  "inventory-1192": {
+    "answer": 1,
+    "options": [
+      "merely passed through",
+      "leaves its suffix open",
+      "assigned a specific missing suffix"
+    ],
+    "feedback": [
+      "accession evidence",
+      "leaving the exact recovered suffix unstated",
+      "no reliable match"
+    ],
+    "evidence": [
+      [
+        "The four entries",
+        "ledger",
+        [
+          "museum",
+          "ministry"
+        ]
+      ],
+      [
+        "Marks on the reverse",
+        "stamp",
+        [
+          "museum",
+          "ministry",
+          "knippel"
+        ]
+      ],
+      [
+        "The wartime route",
+        "timeline",
+        [
+          "ministry",
+          "wilanow"
+        ]
+      ],
+      [
+        "A date that will not settle",
+        "dates",
+        [
+          "museum",
+          "ministry",
+          "wilanow"
+        ]
+      ]
+    ]
+  },
+  "the-palace": {
+    "answer": 2,
+    "options": [
+      "camera position changed",
+      "replica with a copy",
+      "moved and rotated"
+    ],
+    "feedback": [
+      "separated wings and moving platform",
+      "existing main block being freed",
+      "physical rotation"
+    ],
+    "evidence": [
+      [
+        "Two orientations",
+        "palace",
+        [
+          "warsaw",
+          "nacbook",
+          "pap"
+        ]
+      ],
+      [
+        "What the camera saw",
+        "photo",
+        [
+          "nac",
+          "radzikowska",
+          "pap",
+          "palacePhoto"
+        ]
+      ],
+      [
+        "The load path",
+        null,
+        [
+          "pap",
+          "nac"
+        ]
+      ],
+      [
+        "The calendar and the remains",
+        "timeline",
+        [
+          "pap",
+          "nacbook"
+        ]
+      ]
+    ]
+  },
+  "nine-day-signal": {
+    "answer": 1,
+    "options": [
+      "conventional earthquake",
+      "persistent fjord oscillation",
+      "faulty seismic instrument"
+    ],
+    "feedback": [
+      "unusually narrow peak",
+      "modelled standing wave",
+      "global network"
+    ],
+    "evidence": [
+      [
+        "Read the rhythm",
+        "signal",
+        [
+          "science",
+          "usgs",
+          "bfo",
+          "earthscope"
+        ]
+      ],
+      [
+        "A location with two signatures",
+        "stations",
+        [
+          "science",
+          "ucl",
+          "stations"
+        ]
+      ],
+      [
+        "A slope falls into water",
+        "timeline",
+        [
+          "science",
+          "usgs"
+        ]
+      ],
+      [
+        "A basin that can ring",
+        "fjord",
+        [
+          "science",
+          "zenodo",
+          "supplement"
+        ]
+      ]
+    ]
+  },
+  "hidden-painting": {
+    "answer": 1,
+    "options": [
+      "part of finishing",
+      "unidentified later hand",
+      "artifact of imaging"
+    ],
+    "feedback": [
+      "accumulated material",
+      "supports a later alteration",
+      "actual restored surface"
+    ],
+    "evidence": [
+      [
+        "A shape beneath the surface",
+        null,
+        [
+          "skd",
+          "skditem"
+        ]
+      ],
+      [
+        "A layer of time",
+        "layers",
+        [
+          "skd"
+        ]
+      ],
+      [
+        "Compare the two states",
+        "art",
+        [
+          "skd",
+          "vermeerBefore",
+          "vermeerAfter"
+        ]
+      ],
+      [
+        "The conservation decision",
+        "timeline",
+        [
+          "skd",
+          "oldmaster"
+        ]
+      ]
+    ]
+  },
+  "underground-museum": {
+    "answer": 2,
+    "options": [
+      "stored together beneath Aldwych",
+      "housed shelterers only",
+      "wider, distributed evacuation"
+    ],
+    "feedback": [
+      "separate Welsh refuge",
+      "photographs of museum material",
+      "separate storage in Wales"
+    ],
+    "evidence": [
+      [
+        "The spur off Holborn",
+        "tube",
+        [
+          "tfl",
+          "historic"
+        ]
+      ],
+      [
+        "The crates and the rails",
+        "photo",
+        [
+          "itp",
+          "iwm"
+        ]
+      ],
+      [
+        "A distributed inventory",
+        "storage",
+        [
+          "itp",
+          "historic",
+          "parliament"
+        ]
+      ],
+      [
+        "Back above ground",
+        "timeline",
+        [
+          "tfl",
+          "bm",
+          "parliament"
+        ]
+      ]
+    ]
+  }
+}

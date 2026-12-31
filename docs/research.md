@@ -17,3 +17,40 @@ The local reference images are:
 ## Research methodology
 
 The cases compare independent records where available. Related institutional announcements count as related accounts. Publication dates, dates attributed to artifacts and the dates of the events are kept distinct. The apparent disagreement over the Knippel date remains visible, and the returned impression remains unsuffixed. The palace timeline follows the dated PAP interval and reports the archive album’s shorter description. The Greenland tools distinguish original instrument samples from the mathematical reconstruction. The [EarthScope MiniSEED hour](https://service.iris.edu/fdsnws/dataselect/1/query?net=II&sta=BFO&loc=10&cha=LHZ&starttime=2023-09-16T13:00:00&endtime=2023-09-16T14:00:00) was detrended, tapered, filtered at 10–12 mHz, and trimmed to 13:20–13:30 UTC. The displayed series is peak-normalized and sampled every two seconds. Its amplitude is relative to that excerpt. The model uses a separate sinusoid and illustrative decay function. Geographic and paint-layer graphics are labelled schematics. Sources that cannot confidently be republished are linked to their custodians.
+
+### Signal console scale and sampling
+
+The EarthScope view still uses the original 301 displayed values at
+2-second spacing. They represent filtered counts divided by the peak
+of the retained excerpt. They carry no displacement or velocity units.
+The original one-hour BFO record began at 13:00:00.069538 UTC and
+sampled at 1 Hz. The reproducible recipe is a linear detrend, symmetric
+Hann taper on the outer 5% at each end, 4th-order 10–12 mHz Butterworth
+bandpass in second-order sections applied forwards and backwards,
+and a crop at indices 1200 through 1800 inclusive. Normalize by the
+peak absolute value before retaining every second sample.
+[Waveform request](https://service.iris.edu/fdsnws/dataselect/1/query?net=II&sta=BFO&loc=10&cha=LHZ&starttime=2023-09-16T13:00:00&endtime=2023-09-16T14:00:00)
+
+The synthetic waveform is sampled at 360 display points across a
+600-second inclusive window. The spectrum separately evaluates 300
+equally spaced samples of the same model across that interval. Both
+use the illustrative envelope exp(−day/2.4) at the selected window
+start. The spectrum applies a symmetric Hann window and directly
+evaluates 140 frequencies from 0 to 20 mHz, including endpoints. This
+is a discrete frequency scan. Its grid is about 0.144 mHz apart and
+the 600-second record has a nominal resolution of about 1.67 mHz
+before the window's additional broadening. Leakage and grid rounding
+can shift the largest sampled bin away from the marked 10.88 mHz.
+
+Fixed scale divides by half the sum of the Hann weights. Its reference
+is approximately the magnitude of an on-bin unit-amplitude sine wave.
+The normalized view divides by the current peak and removes the
+differences in amplitude between days. At roundoff-scale peaks it
+returns zeros instead of displaying amplified numerical noise.
+
+The 10.88 mHz reference corresponds to about 91.91 seconds. The
+frequency multiplier 16,384 maps it to 178.25792 Hz for an opt-in
+synthesized tone. The filtered counts, published station factors,
+synthetic spectrum and decay, standing-wave sketch and sonification
+have distinct scopes. The teaching console illustrates selected
+relationships from the published study.
