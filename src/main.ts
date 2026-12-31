@@ -239,11 +239,16 @@ function bindCase(file: CaseFile) {
         host.replaceChildren();
         return mountTool(host, file, panel);
       }, () => {
-        host.innerHTML = '<p class="tool-caption" role="status">This instrument could not load.</p><button class="button secondary" type="button">Retry instrument</button>';
+        host.innerHTML = '<p class="tool-caption" role="status">This instrument could not load.</p><button class="button secondary" type="button" data-tool-retry>Retry instrument</button>';
         const retry = host.querySelector('button')!;
         retry.onclick = async () => {
+          const hadFocus = document.activeElement === retry;
           retry.disabled = true;
           await instrument?.open();
+          if (hadFocus && active && panel.open && document.activeElement === document.body) {
+            (host.querySelector<HTMLButtonElement>('[data-tool-retry]') ??
+              panel.querySelector('summary'))?.focus({preventScroll:true});
+          }
         };
       });
     if (instrument) listeners.push(instrument.close);
@@ -329,6 +334,11 @@ document.querySelector('.skip')?.addEventListener('click', event => {
 });
 window.addEventListener('storage', event => {
   if (event.key !== progressKey && event.key !== null) return;
+  try {
+    if (event.storageArea !== localStorage) return;
+  } catch {
+    return;
+  }
   store.observeExternalChange();
   refreshStorageNotice();
 });

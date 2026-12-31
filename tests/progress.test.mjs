@@ -133,3 +133,16 @@ test('failed replacement and reset require new consent and preserve the current 
   assert.equal(memory.bytes,'{"work":{}}');
   assert.deepEqual(store.progress,{work:{}});
 });
+
+test('a read failure during confirmed replacement revokes that confirmation', () => {
+  const memory = fixture(saved);
+  const store = createProgressStore(memory.io);
+  const review = store.review();
+  memory.readFailure(true);
+  assert.equal(store.replace(review,{work:{}}),false);
+  assert.equal(store.notice,'unreadable');
+  memory.readFailure(false);
+  assert.equal(store.replace(review,{work:{}}),false);
+  assert.equal(memory.bytes,saved);
+  assert(store.replace(store.review(),{work:{}}));
+});

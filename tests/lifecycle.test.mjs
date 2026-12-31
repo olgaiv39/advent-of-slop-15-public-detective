@@ -149,3 +149,21 @@ test('opt-in audio handles unavailable contexts, current rejection and interrupt
   assert.equal(paused.schedule.length,0);
   assert.equal(paused.state,'closed');
 });
+
+test('closing a disclosure before the queued toggle prevents activation and rejection feedback', async () => {
+  for (const denied of [false,true]) {
+    const held = deferred();
+    const context = audioContext(held.promise);
+    const states = [];
+    let visible = true;
+    const audio = createSonification(() => context, state => states.push(state), () => visible);
+    const pending = audio.toggle(0);
+    visible = false;
+    if (denied) held.reject(Error('resume denied in hidden panel'));
+    else held.resolve();
+    await pending;
+    assert.equal(context.schedule.length,0);
+    assert.equal(context.state,'closed');
+    assert.deepEqual(states,['starting','off']);
+  }
+});

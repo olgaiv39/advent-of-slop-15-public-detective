@@ -144,7 +144,10 @@ export function createProgressStore(io: ProgressIO) {
       return true;
     },
     replace(review: StoredProgressReview, next = progress) {
-      if (!verifyReview(review)) return false;
+      if (!verifyReview(review)) {
+        if (review.revision === revision) revision += 1;
+        return false;
+      }
       // Preserve current work on a failed replacement and require renewed consent.
       const saved = write(next, review.raw);
       if (!saved) revision += 1;

@@ -23,5 +23,6 @@ module.exports = async ({page,assert,base,touch})=>{
     await reliability.crossTab(browser,base);
     await reliability.toolRetry(browser,base);
     await reliability.audioOwnership(browser,base);
+    await require('../tests/browser-ordering.cjs')(browser,base);
   }
 };

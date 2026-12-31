@@ -3,7 +3,8 @@ import { attenuation, sonificationHz } from './signal.ts';
 type AudioState = 'off' | 'starting' | 'playing' | 'unavailable';
 type Request = { context: AudioContext; tone?: OscillatorNode; volume?: GainNode };
 
-export function createSonification(openContext: () => AudioContext, report: (state: AudioState) => void) {
+export function createSonification(openContext: () => AudioContext, report: (state: AudioState) => void,
+  canPlay = () => true) {
   let active: Request | undefined;
 
   function stop(state: AudioState = 'off') {
@@ -27,6 +28,7 @@ export function createSonification(openContext: () => AudioContext, report: (sta
         stop();
         return;
       }
+      if (!canPlay()) return;
       let request: Request;
       try {
         request = {context:openContext()};
@@ -40,6 +42,11 @@ export function createSonification(openContext: () => AudioContext, report: (sta
         const {context} = request;
         await context.resume();
         if (active !== request) return;
+        // A disclosure can close before its queued toggle event reaches stop().
+        if (!canPlay()) {
+          stop();
+          return;
+        }
         const tone = request.tone = context.createOscillator();
         const volume = request.volume = context.createGain();
         const start = context.currentTime;
@@ -57,7 +64,7 @@ export function createSonification(openContext: () => AudioContext, report: (sta
         tone.stop(start + 3.8);
         report('playing');
       } catch {
-        if (active === request) stop('unavailable');
+        if (active === request) stop(canPlay() ? 'unavailable' : 'off');
       }
     },
   };

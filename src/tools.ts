@@ -208,6 +208,7 @@ function signal(host: HTMLElement, panel: HTMLDetailsElement) {
   host.insertAdjacentHTML('beforeend',caption(`The model uses the published frequency of 10.88 mHz (about ${Math.round(periodSeconds)} seconds). Its envelope uses illustrative exponential decay. The audio shifts the model’s frequency into hearing range by a factor of 16,384.`));
   const control = host.querySelector<HTMLButtonElement>('[data-audio]')!;
   const audioNote = host.querySelector('[data-audio-note]')!;
+  const mountedRoute = location.hash;
   const audio = createSonification(() => new AudioContext(), state => {
     control.textContent = state === 'starting' ? 'Cancel sonification' :
       state === 'playing' ? 'Stop sonification' : 'Play sonification';
@@ -217,7 +218,7 @@ function signal(host: HTMLElement, panel: HTMLDetailsElement) {
       playing:'Playing a synthesized transposition',
       unavailable:'Audio unavailable in this browser.',
     }[state];
-  });
+  }, () => panel.open && host.isConnected && location.hash === mountedRoute);
   control.onclick = () => { void audio.toggle(day); };
   const closed = () => { if (!panel.open) audio.stop(); };
   panel.addEventListener('toggle', closed);
