@@ -279,9 +279,20 @@ async function audioOwnership(browser,base) {
     await inspect(page);
     await play.click();
     await item.getByText('Playing a synthesized transposition').waitFor();
+    await page.evaluate(() => {
+      const probe = reviewAudio[2];
+      // Capture cleanup in the same event, after the application's route handler.
+      probe.routeExit = new Promise(resolve => {
+        window.addEventListener('hashchange', event => resolve({
+          destination:event.newURL,
+          stopped:probe.stops.some(args => args.length === 0),
+        }), {once:true});
+      });
+    });
     await page.getByRole('link',{name:'Sources',exact:true}).click();
-    assert(await page.evaluate(() => reviewAudio[2].stops.some(args => args.length === 0)),
-      'leaving the investigation must stop the oscillator immediately');
+    const {destination,stopped} = await page.evaluate(() => reviewAudio[2].routeExit);
+    assert.equal(destination,new URL('#/sources',base).href);
+    assert(stopped,'leaving the investigation must stop the oscillator immediately');
     await page.waitForFunction(() => reviewAudio[2].context.state === 'closed');
     assert.deepEqual(errors,[]);
     return measured;
